@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finding what's missing: an LLM prompt against embeddings</title>
+<meta name="description" content="A pre-registered trial of a prompt-only void-mining method against the embedding method it was adapted from, scored against real papers published after the model's training data ends.">
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#ffffff;--ink:#191919;--ink2:#666666;--grid:#e7e7e7;--axis:#c2c2c2;--series:#257de0;--border:rgba(11,11,11,.10);--code:#f3f3f3;--accent-ink:#1757ac}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--series:#338ced;--border:rgba(255,255,255,.10);--code:#232323;--accent-ink:#84b9f3}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:880px;margin:0 auto;padding:48px 20px 80px}
+h1{font-size:2.1rem;line-height:1.2;margin:.2rem 0 1rem;letter-spacing:-.01em}
+h2{font-size:1.4rem;margin:3.2rem 0 .8rem;line-height:1.3}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}
+p,li{max-width:72ch}
+a{color:var(--accent-ink)}
+.kicker{color:var(--ink2);font-size:.9rem;text-transform:uppercase;letter-spacing:.06em}
+.lede{font-size:1.12rem;color:var(--ink)}
+.muted{color:var(--ink2)}
+nav.toc{margin:1.4rem 0 0;font-size:.92rem;color:var(--ink2)}
+nav.toc a{margin-right:.9rem;white-space:nowrap}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 22px;margin:1rem 0}
+.findings{display:grid;gap:0;margin:1.6rem 0 0}
+.finding{display:grid;grid-template-columns:9.5rem 1fr;gap:1rem;padding:14px 0;border-top:1px solid var(--border);align-items:baseline}
+.finding:first-child{border-top:0}
+.finding .num{font-size:1.55rem;font-weight:650;line-height:1.2}
+.finding p{margin:0}
+.prompts{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.prompts .card{margin:0;display:flex;flex-direction:column}
+.prompts h3{margin-top:0}
+.stat{font-size:.92rem;color:var(--ink2);margin:.2rem 0 .8rem}
+pre{background:var(--code);border-radius:8px;padding:12px 14px;overflow:auto;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;margin:.6rem 0}
+pre.skill{max-height:420px}
+code{font:.9em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+button.copy{font:inherit;font-size:.88rem;padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);cursor:pointer}
+button.copy:hover{border-color:var(--axis)}
+.btnrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:auto;padding-top:.4rem;font-size:.9rem}
+details>summary{cursor:pointer;color:var(--accent-ink);font-size:.92rem;margin:.4rem 0}
+table{border-collapse:collapse;width:100%;font-size:.9rem;margin:.6rem 0}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
+th{color:var(--ink2);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tablewrap{overflow-x:auto}
+#t-all td:first-child,#t-diff td:first-child,#t-hit td:first-child,#t-testa td:first-child{white-space:nowrap}
+#t-all th{white-space:nowrap}
+figure{margin:1.2rem 0;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px 12px}
+figcaption{font-weight:600;margin-bottom:.2rem}
+.sub{color:var(--ink2);font-size:.88rem;margin:0 0 .9rem}
+.pair .crow,.pair .axis,.pair .phead{grid-template-columns:var(--lab,13rem) 1fr 3.4rem .55fr 3.4rem}
+.phead{display:grid;gap:10px;font-size:.8rem;color:var(--ink2);margin-bottom:4px}
+.phead strong{color:var(--ink)}
+.chart{position:relative}
+.crow{display:grid;grid-template-columns:var(--lab,13rem) 1fr 3.4rem;align-items:center;gap:10px;min-height:30px;border-radius:6px;outline:none}
+.crow:hover,.crow:focus-visible{background:color-mix(in srgb,var(--series) 7%,transparent)}
+.crow:focus-visible{box-shadow:0 0 0 2px var(--series)}
+.clab{font-size:.86rem;line-height:1.25}
+.cval{font-size:.86rem;font-variant-numeric:tabular-nums;text-align:right}
+.track{position:relative;height:30px}
+.grid{position:absolute;top:0;bottom:0;width:1px;background:var(--grid)}
+.base{position:absolute;top:0;bottom:0;width:1px;background:var(--axis)}
+.ref{position:absolute;top:0;bottom:0;border-left:1.5px dashed var(--ink2)}
+.bar{position:absolute;left:0;top:6px;height:18px;background:var(--series);border-radius:0 4px 4px 0}
+.wh{position:absolute;top:14px;height:2px;background:var(--ink);opacity:.75}
+.wh::before,.wh::after{content:"";position:absolute;top:-4px;width:2px;height:10px;background:var(--ink)}
+.wh::before{left:-1px}.wh::after{right:-1px}
+.dot{position:absolute;top:10px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--series);box-shadow:0 0 0 2px var(--surface)}
+.axis{display:grid;grid-template-columns:var(--lab,13rem) 1fr 3.4rem;gap:10px;margin-top:2px}
+.ticks{position:relative;height:18px;font-size:.75rem;color:var(--ink2);font-variant-numeric:tabular-nums}
+.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.verdict{font-size:.8rem;color:var(--ink2)}
+.diff .crow,.diff .axis{grid-template-columns:var(--lab,13rem) 1fr 3.4rem 6.6rem}
+.reflabel{font-size:.75rem;color:var(--ink2)}
+#tip{position:fixed;z-index:10;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:.84rem;box-shadow:0 4px 16px rgba(0,0,0,.12);max-width:300px;display:none}
+#tip strong{display:block;font-size:.95rem}
+#tip .k{display:inline-block;width:12px;height:2px;background:var(--series);vertical-align:middle;margin-right:6px}
+#tip .t{color:var(--ink2)}
+footer{margin-top:4rem;padding-top:1.2rem;border-top:1px solid var(--border);color:var(--ink2);font-size:.88rem}
+@media (max-width:720px){
+ h1{font-size:1.6rem}
+ .prompts{grid-template-columns:1fr}
+ .pair .crow,.pair .axis,.pair .phead{grid-template-columns:var(--lab) 1fr 2.8rem .55fr 2.8rem;gap:6px}
+ .finding{grid-template-columns:1fr;gap:.2rem}
+ .crow,.axis{--lab:8.6rem}
+ .diff .crow,.diff .axis{grid-template-columns:var(--lab) 1fr 3rem;}
+ .diff .verdict{display:none}
+}
+@media (forced-colors:active){.bar,.dot{background:CanvasText}.wh,.wh::before,.wh::after{background:CanvasText}}
+</style>
+</head>
+<body>
+<main>
+<div class="kicker">Pre-registered trial · December 2026</div>
+<h1>Finding what's missing: an LLM prompt against embeddings</h1>
+<p class="lede">"Void mining" asks which topics are missing from a body of documents. The embedding method it comes from,
+Topological Void Analysis, looks for empty space between documents in embedding space. A prompt-only version asks an LLM to
+carry out the same steps in text. We ran both, along with two plain prompts, and scored every idea against real papers published after the
+generating model's training data ends.</p>
+<nav class="toc"><a href="#findings">Findings</a><a href="#prompts">Reuse the prompts</a><a href="#method">Method</a><a href="#results">Results</a><a href="#testa">Test A</a><a href="#v2">v1 against v2</a><a href="#limits">Limits</a><a href="#reproduce">Reproduce</a></nav>
+
+<section id="findings" class="card findings" aria-label="Key findings">
+ <div class="finding"><div class="num">{{SKILL}} vs {{TVA}}</div><p><strong>The void-mining prompt beat the embedding method.</strong> These are the shares of each method's ideas that a later paper went on to do. The difference is {{D1}} points (95% range {{D1LO}} to {{D1HI}}), and the prompt was ahead on {{D1A}} of {{D1N}} topics.</p></div>
+ <div class="finding"><div class="num">{{TVA}} vs {{RANDOM}}</div><p><strong>Embedding-picked pairs did worse than random pairs</strong> of papers from the same topic: behind on {{TVAR}} of {{TVARN}} topics.</p></div>
+ <div class="finding"><div class="num">{{PLAIN}}</div><p><strong>A plain one-line question beat every method</strong>, ahead of the void-mining prompt on {{SPA}} of {{SPN}} topics.</p></div>
+ <div class="finding"><div class="num">{{KSKILL}} vs {{KPLAIN}}</div><p><strong>The void-mining prompt's ideas were the least often already published</strong>, compared with the plain question's.</p></div>
+ <div class="finding"><div class="num">{{SKILL2}}</div><p><strong>Adding the plain question to the prompt made it worse</strong> (v2: −{{DV2}} points, 95% range −{{DV2LO}} to −{{DV2HI}}; behind on {{DV2B}} of {{DV2N}} topics). The original prompt stays.</p></div>
+</section>
+
+<h2 id="prompts">Reuse the prompts</h2>
+<p>Pick by what costs you more: missing the topics the field is about to pursue, or proposing something that already exists.
+Don't merge the two; that was tried (v2) and lost.</p>
+<div class="prompts">
+ <div class="card">
+  <h3>Plain question</h3>
+  <p class="stat">Most ideas later done by a real paper ({{PLAIN}}) · {{KPLAIN}} already published · ${{UPH_PLAIN}} per hit</p>
+  <p>Use it when you want the missing topics most likely to be taken up next.</p>
+  <pre id="plain">{{PLAINTEXT}}</pre>
+  <div class="btnrow"><button class="copy" data-copy="plain">Copy prompt</button><a href="prompts/plain-question.md">prompts/plain-question.md</a></div>
+ </div>
+ <div class="card">
+  <h3>Void-mining prompt v1.1</h3>
+  <p class="stat">Fewest already published ({{KSKILL}}) · {{SKILL}} later done · ${{UPH_SKILL}} per hit, against ${{UPH_TVA}} for the embedding method</p>
+  <p>Use it when proposing something that already exists is the bigger cost. It is a Claude Code skill. In other tools, paste the text below the front matter as instructions, then give it your material and goal.</p>
+  <pre id="install">mkdir -p ~/.claude/skills/void-mining &amp;&amp; curl -fsSL https://mmatulenko.github.io/void-mining-study/prompts/void-mining/SKILL.md -o ~/.claude/skills/void-mining/SKILL.md</pre>
+  <details><summary>Show the full prompt</summary><pre id="skill" class="skill">{{SKILLTEXT}}</pre></details>
+  <div class="btnrow"><button class="copy" data-copy="skill">Copy prompt</button><button class="copy" data-copy="install">Copy install command</button><a href="prompts/void-mining/SKILL.md">SKILL.md</a></div>
+ </div>
+</div>
+<p class="muted">v1.1 is the tested v1 with one rule corrected: it no longer suggests building an embedding pipeline for a corpus that fits in context.
+Nothing in its procedure changed.</p>
+
+<h2 id="method">Method</h2>
+<h3>The question</h3>
+<p>Is an LLM following the void-mining prompt the same as, or better than, doing void mining with embeddings? The prompt cites
+Topological Void Analysis (TVA; Pan 2026, arXiv:2607.00005) as its source. TVA pairs documents that are both close to the goal (C1),
+sit in a calibrated similarity band (C2) and share a sparse-vector token (C3), and whose midpoint on the sphere has no nearby document (C4).
+An LLM then writes ideas from those "voids". The paper reports no baseline, and it withholds its ranking formula and thresholds.
+We rebuilt it from the paper on the same embedding model (BGE-M3, dense and sparse) and tuned the withheld settings on development topics only.</p>
+
+<h3>What was compared</h3>
+<div class="tablewrap"><table>
+<thead><tr><th>Method</th><th>Who picks what to combine</th><th>Sees the corpus</th><th>Instructions</th><th class="n">Runs per topic</th></tr></thead>
+<tbody>
+<tr><td>Void-mining prompt v1</td><td>the LLM</td><td>yes</td><td>the full prompt; the reply must show its concept inventory and at least 20 pairs with vacancy checks</td><td class="n">4</td></tr>
+<tr><td>Embedding method (TVA)</td><td>embeddings: 20 voids by C1–C4 and the tuned ranking</td><td>only the paired abstracts</td><td>the prompt's verbalize and self-filter steps</td><td class="n">4</td></tr>
+<tr><td>Embedding pairs, LLM sees corpus</td><td>embeddings: the same 20 voids</td><td>yes</td><td>the prompt's vacancy, verbalize and self-filter steps</td><td class="n">4</td></tr>
+<tr><td>Random pairs</td><td>20 random on-topic pairs, each paper used as often as in TVA</td><td>only the paired abstracts</td><td>verbalize and self-filter</td><td class="n">2</td></tr>
+<tr><td>Plain question</td><td>nobody</td><td>yes</td><td>"name the 5 most valuable missing topics"</td><td class="n">2</td></tr>
+<tr><td>Plain question, no corpus</td><td>nobody</td><td>no, the goal sentence only</td><td>the same question</td><td class="n">2</td></tr>
+<tr><td>Void-mining prompt v2 (follow-up)</td><td>the LLM, after a plain pass</td><td>yes</td><td>v1 plus a direct "most valuable missing topics" pass; both kinds go through the same filter</td><td class="n">4</td></tr>
+</tbody></table></div>
+<ul>
+<li><strong>Topics:</strong> 22 test topics from 10 arXiv categories: software, security, retrieval, distributed systems, HCI, biology, statistics, economics and robotics. Five more development topics were used only for tuning and pilots.</li>
+<li><strong>Corpus:</strong> up to 140 abstracts per topic, first submitted November 2025 to June 2026 and not revised after June.</li>
+<li><strong>Later papers:</strong> 1 July to 22 December 2026, from the same categories.</li>
+<li><strong>Generator:</strong> Claude Fable 5.2, whose training data ends in June 2026, at medium effort with no tools. Every method gets the same goal sentence and returns exactly 5 ideas, each a topic plus 40–70 words.</li>
+</ul>
+
+<h3>How "right" was measured</h3>
+<p>Not by an LLM's opinion of an idea: LLM-rated novelty runs <em>against</em> matching real later papers (HindSight, arXiv:2603.15164, rho = −0.29).
+The outcome is a set of papers that already exist but that the generating model cannot have seen.</p>
+<ul>
+<li><strong>One blind judge call per idea.</strong> The list shows the 8 nearest corpus papers, the 10 nearest earlier papers from the same categories ("field") and the 12 nearest later papers, shuffled, with no dates or groups. The judge marks strong matches (same problem, same central approach) and partial ones.</li>
+<li><strong>Judges:</strong> Claude Sonnet 5.6 judged everything, and Claude Opus 5.6 re-judged a random 300. They agreed on {{AGREE}} of hits (kappa {{KAPPA}}, {{AGN}} ideas) and put the methods in the same order.</li>
+<li><strong>Planted controls:</strong> each topic got rewrites of later papers and of corpus papers, which had to find their source, and ideas from another field, which had to match nothing. Results: {{CF}} and {{CC}} sources found, {{CX}} foreign ideas matched.</li>
+<li><strong>Hit (primary):</strong> a later paper matches, strongly or partly, and no corpus or field paper strongly matches. Strong matches alone were too rare to be primary (about 5%); this rule was set from the pilot before any test output.</li>
+<li><strong>Verdicts fixed in advance:</strong> d = difference in mean hit rate per idea, averaged over topics, with a 95% range from resampling topics. The margin is the smaller of 5 points and a third of the base rate. "Better" means the lower end is above 0; "worse" means the upper end is below 0 (this takes precedence); "same or better" means the lower end is above −margin; otherwise "not settled". Comparisons are paired and use only topics where both methods have data.</li>
+</ul>
+
+<h2 id="results">Results</h2>
+<figure>
+ <figcaption>How often each method's ideas were later done by a real paper, and how often they were already published</figcaption>
+ <p class="sub">Mean per idea, averaged over topics, with 95% ranges from resampling topics. Judge: Sonnet 5.6. Hover or focus a row for details.</p>
+ <div class="chart pair" id="c-pair"></div>
+ <details class="tv"><summary>Show as a table</summary><div class="tablewrap" id="t-hit"></div></details>
+</figure>
+
+<figure class="diff">
+ <figcaption>Paired differences in hit rate, with the verdicts fixed in advance</figcaption>
+ <p class="sub">Percentage points, with 95% ranges over topics. Each comparison uses only topics where both methods have data.</p>
+ <div class="chart" id="c-diff"></div>
+ <details class="tv"><summary>Show as a table</summary><div class="tablewrap" id="t-diff"></div></details>
+</figure>
+
+<h3>Every measure, every method</h3>
+<div class="tablewrap" id="t-all"></div>
+<p class="sub">Later done: the primary measure. Aug+ only: counting later papers from August 2026 onward. Strong only: strong later matches alone.</p>
+<ul>
+<li><strong>Void hit</strong> is a later match with no overlap of any kind with the method's own corpus. Ideas built as bridges between corpus papers overlap their corpus by design, so pair-based methods score low on it.</li>
+<li><strong>Partly covered</strong> means some match in the method's own corpus, a "false void".</li>
+<li>The skill-versus-embedding verdict holds for papers from August onward and for strong matches alone (same or better).</li>
+</ul>
+
+<h3>What it means</h3>
+<ol>
+<li><strong>The LLM choosing what to combine is what helps.</strong> The prompt beat TVA ({{SKILL}} vs {{TVA}}). It also beat the same LLM writing from TVA's pairs while seeing the whole corpus ({{HYBRID}}).</li>
+<li><strong>Empty space in embedding space did not point to ideas the field took up.</strong> On development topics, tuning made TVA's void midpoints fill with later papers more often than random midpoints did. Yet ideas written from TVA's voids matched later papers less often than ideas from random on-topic pairs.</li>
+<li><strong>On this measure, the prompt adds nothing over a plain question.</strong> Even without the corpus, the plain question reached {{CLOSED}}, so the measure largely rewards foreseeing where a field goes next.</li>
+<li><strong>What the prompt does buy:</strong> far fewer ideas that are already published, at half TVA's cost per hit.</li>
+</ol>
+
+<h2 id="testa">Test A: which concept pairs get combined next</h2>
+<p>This test needs no judge. There are 10 arXiv fields with 160–250 concepts each. Each pair is two concepts that both appear in abstracts from November 2025 to October 2026 but never together. A pair is labelled positive if the two co-occur in an abstract from November–December 2026. Each batch holds 40 pairs, 10 of them positive. The negatives are matched on how common both concepts are, so popularity alone scores 0.50. There are 50 batches, 2,000 pairs in all, and the scorers rank pairs within each batch.
+Opus 5.6's training data ends in October 2026.</p>
+<figure>
+ <figcaption>AUC within batches (0.5 = chance)</figcaption>
+ <p class="sub">95% ranges from resampling fields and batches. Opus with the prompt completed 40 of 50 batches; the safety filter stopped the rest, and they were not retried.</p>
+ <div class="chart" id="c-testa"></div>
+ <details class="tv"><summary>Show as a table</summary><div class="tablewrap" id="t-testa"></div></details>
+</figure>
+<p>The pattern is the same as in the main test. Paired over the shared batches, the prompt beats the embedding scores: +0.112 against untuned TVA and +0.059 against tuned TVA. Opus asked plainly does at least as well as the prompt (−0.016, range −0.046 to +0.017).
+One caveat: this test embeds concept names, not documents.</p>
+
+<h2 id="v2">Follow-up: prompt v1 against v2</h2>
+<p>Since the plain question won, v2 added a direct "what are the most valuable missing topics?" pass before the pairs.
+Both kinds of idea go through the vacancy check, which now also asks whether a topic is established elsewhere, and the final list keeps at least two of each kind.
+The winner rule was fixed before any v2 call: v2 had to find clearly more later-confirmed ideas without adding already-published ones.</p>
+<ul>
+<li><strong>Result:</strong> v2 {{SKILL2}} against v1 {{SKILL}}, a difference of −{{DV2}} points (−{{DV2LO}} to −{{DV2HI}}), behind on {{DV2B}} of {{DV2N}} topics. Already-published ideas did not fall. <strong>v1 stays.</strong></li>
+<li><strong>Why:</strong> inside the prompt, the direct pass does not behave like the plain question. v2's "next step" ideas hit {{NK_HIT}} against {{PLAIN}} for the plain question, and its bridges hit {{BR_HIT}}. The vacancy check and the hostile-reviewer filter push even direct ideas away from where the field is heading.</li>
+</ul>
+
+<h2 id="limits">Limits</h2>
+<ul>
+<li><strong>Small corpora:</strong> up to 140 abstracts, which fit in the model's context window. That favours the LLM. With thousands of documents an LLM cannot read everything, and embeddings may earn their place. That case is not tested.</li>
+<li><strong>Narrow setup:</strong> one generator (Fable 5.2, medium effort), 22 test topics, arXiv abstracts only.</li>
+<li><strong>A hit measures foresight, not value.</strong> A good idea that nobody writes up within six months counts as a miss.</li>
+<li><strong>TVA is a rebuild.</strong> It follows the paper, but the paper withholds its ranking and thresholds, so those were tuned on five development topics. Another tuning could do better.</li>
+<li><strong>Safety stops:</strong> the safety filter stopped some calls on security and biology content. Lost: drug discovery in every method; fuzzing for TVA, the hybrid and v2; and a few judge calls. No stopped call was reworded, and every comparison is paired.</li>
+</ul>
+<p><strong>Designed but not run: big corpora.</strong> This would use the same topics and judge with 1,000–5,000 abstracts per corpus. TVA would embed them all, while the prompts would get what fits in context (titles only, or a sample). It would test whether embeddings help once the LLM cannot read everything.</p>
+
+<h3>What went wrong along the way</h3>
+<ul>
+<li><strong>The first pilot was at the floor.</strong> Opus with seven weeks of later papers found almost no matches. The test moved to Fable 5.2 with a six-month window and category-wide matching, a decision made on development topics before any test output.</li>
+<li><strong>An independent plan review found four problems</strong>, all fixed before paid runs: a JSON parser bug, an unfair random arm (now matched to TVA's paper reuse), "hits" that could be old news (the field check was added), and no closed-book control (added).</li>
+<li><strong>v2's first wording praised bridges</strong>, and a plumbing call on a development topic returned only bridges. The wording was neutralised before any test call, and the change is logged.</li>
+</ul>
+
+<h3>Cost</h3>
+<p>USD {{COST}} in model calls:</p>
+<ul>
+<li>Main generation: {{CGEN}}</li>
+<li>Sonnet judging: {{CJUDGE}}</li>
+<li>Opus agreement sample: {{COPUS}}</li>
+<li>v1-against-v2 follow-up: {{CV2}}</li>
+<li>Test A: {{CTA}}</li>
+<li>Pilots and plumbing: {{CSETUP}}</li>
+</ul>
+<p>Every call is listed in <code>runs/ledger.jsonl</code>.</p>
+
+<h2 id="reproduce">Reproduce</h2>
+<p>The plan was written before any method ran, and every later change is dated in its log. The full write-up, code, tests, corpora, judgements and analyses are in the
+<a href="https://github.com/MMatulenko/void-mining-study">repository</a>: <a href="REPORT.md">REPORT.md</a>, <a href="PLAN.md">PLAN.md</a>, <code>lab/</code>, <code>tests/</code>, <code>results/</code>.
+Every number on this page is built from <code>results/</code> by <code>tools/build_page.py</code>.</p>
+<pre>python lab/analyse2.py test sonnet partial     # main verdicts
+python lab/agree.py test opus300 sonnet        # judge agreement
+python lab/v2.py analyse                       # v1 against v2</pre>
+<p class="muted">The analyses read paper dates from the arXiv metadata, so run <code>lab/fetch_arxiv.py</code> first.</p>
+
+<footer>Data: arXiv metadata. Models: Claude Fable 5.2 (generation), Claude Sonnet 5.6 and Opus 5.6 (judging), Opus 5.6 and Haiku 5.5 (Test A). Embeddings: BGE-M3.</footer>
+</main>
+<div id="tip" role="tooltip"></div>
+<script>
+const DATA=/*DATA*/null;
+const pc=x=>(100*x).toFixed(1)+'%', pt=x=>(x>0?'+':x<0?'−':'')+Math.abs(x).toFixed(1);
+const tip=document.getElementById('tip');
+function showTip(lines,x,y){tip.replaceChildren();lines.forEach((l,i)=>{const e=document.createElement(i?'div':'strong');if(i===1){const k=document.createElement('span');k.className='k';e.append(k)}e.append(document.createTextNode(l));if(i>1)e.className='t';tip.append(e)});tip.style.display='block';const r=tip.getBoundingClientRect();tip.style.left=Math.min(x+14,innerWidth-r.width-8)+'px';tip.style.top=Math.max(8,y-r.height-10)+'px'}
+function hideTip(){tip.style.display='none'}
+function el(t,c,txt){const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
+function hook(row,lines){row.tabIndex=0;row.addEventListener('pointermove',e=>showTip(lines,e.clientX,e.clientY));row.addEventListener('pointerleave',hideTip);row.addEventListener('focus',()=>{const r=row.getBoundingClientRect();showTip(lines,r.left+r.width/2,r.top)});row.addEventListener('blur',hideTip)}
+function scale(v,lo,hi){return 100*(v-lo)/(hi-lo)}
+function axis(host,lo,hi,ticks,fmt,extra){const a=el('div','axis');a.append(el('div'));const t=el('div','ticks');ticks.forEach(v=>{const s=el('span',null,fmt(v));s.style.left=scale(v,lo,hi)+'%';t.append(s)});a.append(t,el('div'));if(extra)a.append(el('div'));host.append(a)}
+function grids(track,lo,hi,ticks){ticks.forEach(v=>{const g=el('div','grid');g.style.left=scale(v,lo,hi)+'%';track.append(g)})}
+function track(r,lo,hi,ticks){const tr=el('div','track');grids(tr,lo,hi,ticks);const b=el('div','bar');b.style.width=scale(r.v,lo,hi)+'%';const w=el('div','wh');w.style.left=scale(r.lo,lo,hi)+'%';w.style.width=(scale(r.hi,lo,hi)-scale(r.lo,lo,hi))+'%';const base=el('div','base');base.style.left='0';tr.append(b,w,base);return tr}
+function pair(id,A,B,{hiB=.2,ticksA=[0,.25,.5,.75,1],ticksB=[0,.1,.2]}){const host=document.getElementById(id);const h=el('div','phead');h.append(el('div'));const ha=el('div');ha.append(el('strong',null,'Later done by a real paper'),document.createTextNode(' · higher is better'));const hb=el('div');hb.append(el('strong',null,'Already published'),document.createTextNode(' · lower is better'));h.append(ha,el('div'),hb,el('div'));host.append(h);
+ A.forEach((r,i)=>{const k=B[i];const row=el('div','crow');row.setAttribute('aria-label',`${r.name}: later done ${pc(r.v)} (95% range ${pc(r.lo)} to ${pc(r.hi)}); already published ${pc(k.v)} (${pc(k.lo)} to ${pc(k.hi)})`);row.append(el('div','clab',r.name),track(r,0,1,ticksA),el('div','cval',pc(r.v)),track(k,0,hiB,ticksB),el('div','cval',pc(k.v)));hook(row,[pc(r.v)+' later done',r.name,`95% range ${pc(r.lo)} to ${pc(r.hi)}`,`already published: ${pc(k.v)} (${pc(k.lo)} to ${pc(k.hi)})`]);host.append(row)});
+ const a=el('div','axis');a.append(el('div'));const t1=el('div','ticks');ticksA.forEach(v=>{const s=el('span',null,Math.round(v*100)+'%');s.style.left=scale(v,0,1)+'%';t1.append(s)});const t2=el('div','ticks');ticksB.forEach(v=>{const s=el('span',null,Math.round(v*100)+'%');s.style.left=scale(v,0,hiB)+'%';t2.append(s)});a.append(t1,el('div'),t2,el('div'));host.append(a)}
+function bars(id,rows,{lo=0,hi=1,ticks=[0,.25,.5,.75,1],label}){const host=document.getElementById(id);rows.forEach(r=>{const row=el('div','crow');row.setAttribute('aria-label',`${r.name}: ${pc(r.v)}, 95% range ${pc(r.lo)} to ${pc(r.hi)}`);row.append(el('div','clab',r.name));const tr=el('div','track');grids(tr,lo,hi,ticks);const b=el('div','bar');b.style.width=scale(r.v,lo,hi)+'%';const w=el('div','wh');w.style.left=scale(r.lo,lo,hi)+'%';w.style.width=(scale(r.hi,lo,hi)-scale(r.lo,lo,hi))+'%';const base=el('div','base');base.style.left='0';tr.append(b,w,base);row.append(tr,el('div','cval',pc(r.v)));hook(row,[pc(r.v),r.name,`95% range ${pc(r.lo)} to ${pc(r.hi)}`,label]);host.append(row)});axis(host,lo,hi,ticks,v=>Math.round(v*100)+'%')}
+function dots(id,rows,{lo,hi,ticks,fmt,tfmt,ref,refLabel,val,tipf,verdict}){const host=document.getElementById(id);rows.forEach(r=>{const row=el('div','crow');row.append(el('div','clab',r.name));const tr=el('div','track');grids(tr,lo,hi,ticks);if(ref!=null){const z=el('div',ref===0?'base':'ref');z.style.left=scale(ref,lo,hi)+'%';tr.append(z)}const w=el('div','wh');w.style.left=scale(r.lo,lo,hi)+'%';w.style.width=(scale(r.hi,lo,hi)-scale(r.lo,lo,hi))+'%';const d=el('div','dot');d.style.left=scale(val(r),lo,hi)+'%';tr.append(w,d);row.append(tr,el('div','cval',fmt(val(r))));if(verdict)row.append(el('div','verdict',verdict(r)));const lines=tipf(r);row.setAttribute('aria-label',lines.join('. '));hook(row,lines);host.append(row)});axis(host,lo,hi,ticks,tfmt||fmt,!!verdict);if(refLabel){const p=el('p','reflabel',refLabel);host.append(p)}}
+function table(id,head,rows){const host=document.getElementById(id);const t=el('table');const h=el('tr');head.forEach((c,i)=>{const th=el('th',i?'n':null,c);h.append(th)});const th=el('thead');th.append(h);t.append(th);const tb=el('tbody');rows.forEach(r=>{const tr=el('tr');r.forEach((c,i)=>tr.append(el('td',i?'n':null,c)));tb.append(tr)});t.append(tb);host.append(t)}
+pair('c-pair',DATA.hit,DATA.known,{});
+table('t-hit',['Method','Later done','95% range','Already published','95% range'],DATA.hit.map((r,i)=>[r.name,pc(r.v),pc(r.lo)+' – '+pc(r.hi),pc(DATA.known[i].v),pc(DATA.known[i].lo)+' – '+pc(DATA.known[i].hi)]));
+dots('c-diff',DATA.diffs,{lo:-40,hi:40,ticks:[-40,-20,0,20,40],fmt:pt,tfmt:v=>(v>0?'+':v<0?'−':'')+Math.abs(v),ref:0,val:r=>r.d,verdict:r=>r.verdict,tipf:r=>[pt(r.d)+' points',r.name,`95% range ${pt(r.lo)} to ${pt(r.hi)}`,`verdict: ${r.verdict}`,`first ahead on ${r.ahead} of ${r.n} topics`]});
+table('t-diff',['Comparison','Difference','95% range','Verdict','First ahead on'],DATA.diffs.map(r=>[r.name,pt(r.d),pt(r.lo)+' to '+pt(r.hi),r.verdict,`${r.ahead} of ${r.n} topics`]));
+dots('c-testa',DATA.testa,{lo:.4,hi:.7,ticks:[.4,.5,.6,.7],fmt:v=>v.toFixed(3),tfmt:v=>v.toFixed(1),ref:.5,refLabel:'Dashed line: chance (0.50).',val:r=>r.v,tipf:r=>[r.v.toFixed(3),r.name,`95% range ${r.lo.toFixed(3)} to ${r.hi.toFixed(3)}`,`${r.n} batches`]});
+table('t-testa',['Scorer','AUC','95% range','Batches'],DATA.testa.map(r=>[r.name,r.v.toFixed(3),r.lo.toFixed(3)+' – '+r.hi.toFixed(3),String(r.n)]));
+table('t-all',['Method'].concat(DATA.table.rows.map(r=>r.label)),DATA.table.cols.map((c,j)=>[c].concat(DATA.table.rows.map(r=>pc(r.cells[j][0])))));
+document.querySelectorAll('button.copy').forEach(b=>b.addEventListener('click',async()=>{const t=document.getElementById(b.dataset.copy).textContent;try{await navigator.clipboard.writeText(t);const o=b.textContent;b.textContent='Copied';setTimeout(()=>b.textContent=o,1500)}catch(e){b.textContent='Select and copy the text'}}));
+</script>
+</body>
+</html>

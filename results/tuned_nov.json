@@ -1,0 +1,14 @@
+{
+ "params": {
+  "dom_pct": 0,
+  "band_c": 0.0,
+  "band_w": 1.5,
+  "vac_pct": 25,
+  "w_rel": 1,
+  "w_marg": 0,
+  "w_vac": 2
+ },
+ "filled": 0.8,
+ "loto": 0.78,
+ "n_settings": 432
+}
